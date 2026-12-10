@@ -13,7 +13,7 @@ Your Claude limits in the macOS menu bar, and Claude Code's permission requests 
 
 ## Install
 
-1. Download `ClaudeBar-1.0.dmg` from [Releases](../../releases/latest) and drag ClaudeBar to Applications.
+1. Download `the .dmg` from [Releases](../../releases/latest) and drag ClaudeBar to Applications.
 2. Open it. The app isn't signed by Apple, so the first time macOS blocks it: go to **System Settings → Privacy & Security → Open Anyway**.
 3. Follow the three steps in the setup window: turn on approvals, sign in to Claude, and choose whether it opens at login.
 
@@ -29,7 +29,7 @@ Needs macOS 13 or later and [Claude Code](https://claude.com/claude-code).
 
 ```bash
 ./build.sh        # universal app in build/ClaudeBar.app (Command Line Tools are enough, no Xcode)
-./make-dmg.sh     # build/ClaudeBar-1.0.dmg
+./make-dmg.sh     # build/the .dmg
 ```
 
 ## Notes
