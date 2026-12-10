@@ -16,7 +16,7 @@ final class AppModel: ObservableObject {
     @Published var panelOpen = false
     /// Short message in the pill: "Claude finished", "Claude is waiting for you"…
     @Published var notice: String?
-    var noticeIsDone: Bool { notice == "Done" }
+    var noticeIsDone: Bool { notice == "Done" }   // "Question" keeps the waving mascot
     var onNotice: (() -> Void)?
     private var noticeClear: DispatchWorkItem?
     @Published var integrationOn = Integration.isInstalled()
@@ -95,13 +95,48 @@ final class AppModel: ObservableObject {
         switch e["hook_event_name"] as? String {
         case "Stop":
             _ = project
-            text = "Done"
+            // A reply that ends by asking you something is a question, not just "done"
+            text = Self.endsWithQuestion(e["transcript_path"] as? String) ? "Question" : "Done"
         case "Notification":
             let msg = (e["message"] as? String ?? "").lowercased()
             text = msg.contains("permission") ? "Permission?" : "Waiting"
         default: return
         }
-        showNotice(text)
+        showNotice(text, for: text == "Question" ? 20 : 8)
+    }
+
+    /// Reads the end of the session transcript and checks the last turn: did Claude leave you a
+    /// question (the app's next-step box, or a reply whose last line ends with "?")?
+    nonisolated static func endsWithQuestion(_ path: String?) -> Bool {
+        guard let path, let fh = FileHandle(forReadingAtPath: path) else { return false }
+        defer { try? fh.close() }
+        let size = (try? fh.seekToEnd()) ?? 0
+        try? fh.seek(toOffset: size > 400_000 ? size - 400_000 : 0)
+        guard let data = try? fh.readToEnd(), let tail = String(data: data, encoding: .utf8) else { return false }
+        var lastText: String?
+        for line in tail.split(separator: "\n").reversed() {
+            guard let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let type = obj["type"] as? String,
+                  let content = (obj["message"] as? [String: Any])?["content"] else { continue }
+            let items = content as? [[String: Any]] ?? []
+            if type == "user" {
+                // a real message from you (not a tool result) marks the start of the turn
+                if content is String || items.contains(where: { $0["type"] as? String == "text" }) { break }
+                continue
+            }
+            guard type == "assistant" else { continue }
+            for item in items.reversed() {
+                if item["type"] as? String == "tool_use", (item["name"] as? String)?.hasSuffix("wrap_up") == true,
+                   let ask = (item["input"] as? [String: Any])?["ask"] as? String, !ask.isEmpty { return true }
+                if lastText == nil, item["type"] as? String == "text", let t = item["text"] as? String,
+                   !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    lastText = t
+                }
+            }
+        }
+        guard let t = lastText?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let lastLine = t.split(separator: "\n").last else { return false }
+        return lastLine.trimmingCharacters(in: .whitespaces).hasSuffix("?")
     }
 
     func showNotice(_ text: String, for secs: TimeInterval = 8) {
